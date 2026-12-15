@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>E-Mark QR Scanner</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.9/html5-qrcode.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 20px; font-family: Arial, sans-serif; background: #f1f3f5; text-align: center; }
+    .frame { max-width: 480px; margin: 25px auto; padding: 20px; background: white; border-radius: 12px; box-shadow: 0 4px 15px #ccc; }
+    h2 { color: #0d6efd; font-size: 21px; }
+    #qr-reader { width: 80%; max-width: 300px; margin: 20px auto; }
+    #hasil { padding: 12px; margin: 15px 0; border-radius: 6px; overflow-wrap: anywhere; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <h2>Scan QR Code No Faskampen</h2>
+    <p>Arahkan Kmera Ke QR Code No Faskampen</p>
+    <div id="qr-reader"></div>
+    <div id="hasil" hidden></div>
+  </div>
+
+  <script>
+    let html5QrcodeScanner = null, sedangMemproses = false, qrSedangDiperiksa = "", timeoutValidasi = null;
+
+    const soundAccept = new Audio("https://raw.githack.com/airportSecBth/HostingAudio/main/soundAccept.mp3");
+    const soundError = new Audio("https://raw.githack.com/airportSecBth/HostingAudio/main/soundError.mp3");
+
+    function putarSound(audio) {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.play().catch(error => console.warn("Suara tidak dapat diputar:", error));
+    }
+
+    function tampilkanHasil(pesan, warna, warnaTeks) {
+      const hasilEl = document.getElementById("hasil");
+      hasilEl.hidden = false;
+      hasilEl.textContent = pesan;
+      hasilEl.style.background = warna;
+      hasilEl.style.color = warnaTeks;
+    }
+
+    async function onScanSuccess(decodedText) {
+      if (sedangMemproses) return;
+
+      const idQR = decodedText.trim();
+      if (!idQR) return;
+
+      sedangMemproses = true;
+      qrSedangDiperiksa = idQR;
+
+      tampilkanHasil("Memeriksa No Faskampen: " + idQR, "#fff3cd", "#664d03");
+
+      if (!window.opener || window.opener.closed) {
+        tampilkanHasil("Aplikasi E-Mark Tidak Ditemukan. Silakan Buka Scanner Dari E-Mark.", "#dc3545", "white");
+        sedangMemproses = false;
+        return;
+      }
+
+      window.opener.postMessage({ type: "EMARK_QR_SCAN", decodedText: idQR }, "*");
+
+      clearTimeout(timeoutValidasi);
+      timeoutValidasi = setTimeout(() => {
+        if (sedangMemproses) {
+          sedangMemproses = false;
+          qrSedangDiperiksa = "";
+          tampilkanHasil("Belum Menerima Hasil Validasi. Silakan Scan Kembali.", "#fff3cd", "#664d03");
+        }
+      }, 10000);
+    }
+
+    window.addEventListener("message", async event => {
+      if (event.source !== window.opener) return;
+
+      const data = event.data;
+      if (!data || data.type !== "EMARK_QR_VALIDATION_RESULT") return;
+      if (data.decodedText !== qrSedangDiperiksa) return;
+
+      clearTimeout(timeoutValidasi);
+
+      if (data.valid === true) {
+        tampilkanHasil("QR Valid: " + qrSedangDiperiksa, "#0ced13", "black");
+        putarSound(soundAccept);
+
+        try {
+          if (html5QrcodeScanner) await html5QrcodeScanner.clear();
+        } catch (error) {
+          console.warn("Scanner Gagal Dihentikan:", error);
+        }
+
+        setTimeout(() => { window.close(); }, 1000);
+      } else {
+        tampilkanHasil("QR Tidak Valid: " + qrSedangDiperiksa, "red", "white");
+        putarSound(soundError);
+        sedangMemproses = false;
+        qrSedangDiperiksa = "";
+      }
+    });
+
+    function onScanFailure(error) {}
+
+    function mulaiScanner() {
+      if (html5QrcodeScanner) return;
+
+      html5QrcodeScanner = new Html5QrcodeScanner("qr-reader", {
+        fps: 15,
+        qrbox: 100,
+        rememberLastUsedCamera: true,
+        showTorchButtonIfSupported: true,
+        showZoomSliderIfSupported: true,
+        supportedScanTypes: [Html5QrcodeScanType.SCAN_TYPE_CAMERA]
+      }, false);
+
+      html5QrcodeScanner.render(onScanSuccess, onScanFailure);
+    }
+
+    window.addEventListener("load", () => { mulaiScanner(); });
+  </script>
+</body>
+</html>
