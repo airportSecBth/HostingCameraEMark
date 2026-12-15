@@ -23,16 +23,7 @@
   </div>
 
   <script>
-    let html5QrcodeScanner = null, sedangMemproses = false, qrSedangDiperiksa = "", timeoutValidasi = null;
-
-    const soundAccept = new Audio("https://raw.githack.com/airportSecBth/HostingAudio/main/soundAccept.mp3");
-    const soundError = new Audio("https://raw.githack.com/airportSecBth/HostingAudio/main/soundError.mp3");
-
-    function putarSound(audio) {
-      audio.pause();
-      audio.currentTime = 0;
-      audio.play().catch(error => console.warn("Suara tidak dapat diputar:", error));
-    }
+    let html5QrcodeScanner = null, sedangMemproses = false;
 
     function tampilkanHasil(pesan, warna, warnaTeks) {
       const hasilEl = document.getElementById("hasil");
@@ -49,9 +40,6 @@
       if (!idQR) return;
 
       sedangMemproses = true;
-      qrSedangDiperiksa = idQR;
-
-      tampilkanHasil("Memeriksa No Faskampen: " + idQR, "#fff3cd", "#664d03");
 
       if (!window.opener || window.opener.closed) {
         tampilkanHasil("Aplikasi E-Mark Tidak Ditemukan. Silakan Buka Scanner Dari E-Mark.", "#dc3545", "white");
@@ -59,45 +47,18 @@
         return;
       }
 
-      window.opener.postMessage({ type: "EMARK_QR_SCAN", decodedText: idQR }, "*");
+      tampilkanHasil("QR Berhasil Dibaca. Mengirim Ke E-Mark...", "#d1e7dd", "#0f5132");
 
-      clearTimeout(timeoutValidasi);
-      timeoutValidasi = setTimeout(() => {
-        if (sedangMemproses) {
-          sedangMemproses = false;
-          qrSedangDiperiksa = "";
-          tampilkanHasil("Belum Menerima Hasil Validasi. Silakan Scan Kembali.", "#fff3cd", "#664d03");
-        }
-      }, 10000);
-    }
-
-    window.addEventListener("message", async event => {
-      if (event.source !== window.opener) return;
-
-      const data = event.data;
-      if (!data || data.type !== "EMARK_QR_VALIDATION_RESULT") return;
-      if (data.decodedText !== qrSedangDiperiksa) return;
-
-      clearTimeout(timeoutValidasi);
-
-      if (data.valid === true) {
-        tampilkanHasil("QR Valid: " + qrSedangDiperiksa, "#0ced13", "black");
-        putarSound(soundAccept);
-
-        try {
-          if (html5QrcodeScanner) await html5QrcodeScanner.clear();
-        } catch (error) {
-          console.warn("Scanner Gagal Dihentikan:", error);
-        }
-
-        setTimeout(() => { window.close(); }, 1000);
-      } else {
-        tampilkanHasil("QR Tidak Valid: " + qrSedangDiperiksa, "red", "white");
-        putarSound(soundError);
+      try {
+        if (html5QrcodeScanner) await html5QrcodeScanner.clear();
+        window.opener.postMessage({ type: "EMARK_QR_SCAN", decodedText: idQR }, "*");
+        setTimeout(() => { window.close(); }, 700);
+      } catch (error) {
+        console.error("Gagal Mengirim Hasil Scan:", error);
+        tampilkanHasil("Gagal Mengirim Hasil Scan Ke E-Mark.", "#dc3545", "white");
         sedangMemproses = false;
-        qrSedangDiperiksa = "";
       }
-    });
+    }
 
     function onScanFailure(error) {}
 
